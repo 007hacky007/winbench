@@ -138,6 +138,21 @@ Windows 11 VM: winbench-agent (agent/), Python 3.12 in the logged-on admin sessi
 - On your computer: macOS or Linux with `bash`, `ssh`, `openssl`, `zip` and [uv](https://docs.astral.sh/uv/),
   plus [Claude Code](https://claude.com/claude-code) and/or [pi](https://github.com/badlogic/pi-mono).
 
+### Install with an AI agent
+
+Let your coding agent do the install. Paste this into Claude Code, Codex, pi or another agent that can
+run shell commands on your computer:
+
+```text
+Clone https://github.com/007hacky007/winbench and install it for me by following
+docs/INSTALL-AGENT.md in that repository. Ask me for every value you cannot discover,
+and stop for my confirmation before each change to the Proxmox host or the VM.
+```
+
+The [runbook](docs/INSTALL-AGENT.md) tells the agent which values to ask for, how to discover them with
+read-only commands (`qm list`, `qm config`, the guest agent), where to pause for your OK and how to
+verify the result. You need the prerequisites below and working root ssh to the Proxmox host first.
+
 ### Install
 
 1. **Configure.** Copy `winbench.conf.example` to `winbench.conf` and fill in your Proxmox host, VM id and
