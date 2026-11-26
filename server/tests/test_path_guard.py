@@ -40,3 +40,12 @@ def test_vm_writes_refuse_overwrite(tmp_path):
 def test_upload_allows_nested_build_dir(tmp_path):
     f = tmp_path / ".build" / "app.exe"
     assert tools._readable_for_upload(str(f)) == str(f.resolve())
+
+
+def test_vm_writes_refuse_repo_and_winbench_root():
+    with pytest.raises(ToolError):
+        tools._writable_from_vm(str(tools.config.REPO / "server" / "winbench" / "new.py"))
+    f = tools.DUMPS_DIR.parent / "tunnel.log"
+    if f.exists():
+        with pytest.raises(ToolError):
+            tools._writable_from_vm(str(f))

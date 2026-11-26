@@ -250,18 +250,19 @@ def _readable_for_upload(local_path: str) -> str:
 
 
 def _writable_from_vm(local_path: str) -> Path:
-    """VM bytes may land in winbench's own folders, or as a NEW file elsewhere; never over an existing file outside
-    ~/winbench, inside any dot-folder (.git hooks, .vscode tasks, .config), in ~/Library or at a credential path."""
+    """VM bytes may land in the dumps/shots folders, or as a NEW file elsewhere; never over an existing file outside
+    them, inside any dot-folder (.git hooks, .vscode tasks, .config), in ~/Library, in this winbench checkout or the
+    folder of its config file, or at a credential path."""
     path = Path(os.path.expanduser(local_path)).resolve()
-    if _under(path, DUMPS_DIR.parent.resolve()):
-        return path
     rel = _home_rel(path)
-    bad = any(_under(path, r) for r in _secret_roots()) or any(x.startswith(".") for x in _fold(path))
+    conf = config.config_path()
+    no_go = _secret_roots() + [config.REPO.resolve()] + ([conf.resolve().parent] if conf else [])
+    bad = any(_under(path, r) for r in no_go) or any(x.startswith(".") for x in _fold(path))
     bad = bad or (rel is not None and rel[:1] == ("library",))
     if bad:
-        raise ToolError(f"refusing to write VM data to {path}: pick a path under {DUMPS_DIR.parent} or a project folder")
-    if path.exists():
-        raise ToolError(f"refusing to overwrite {path} with VM data: delete it first or save under {DUMPS_DIR.parent}")
+        raise ToolError(f"refusing to write VM data to {path}: pick a path under {DUMPS_DIR} or a project folder")
+    if path.exists() and not any(_under(path, d.resolve()) for d in (DUMPS_DIR, SHOTS_DIR)):
+        raise ToolError(f"refusing to overwrite {path} with VM data: delete it first or save under {DUMPS_DIR}")
     return path
 
 
