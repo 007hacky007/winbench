@@ -218,12 +218,13 @@ _SECRET_PATHS = (
 )
 
 
+def _fold(path: Path) -> tuple[str, ...]:
+    return tuple(part.casefold() for part in path.parts)  # macOS volumes are case-insensitive: ~/.SSH is ~/.ssh
+
+
 def _under(path: Path, root: Path) -> bool:
-    try:
-        path.relative_to(root)
-        return True
-    except ValueError:
-        return False
+    p, r = _fold(path), _fold(root)
+    return p[: len(r)] == r
 
 
 def _secret_roots() -> list[Path]:
@@ -232,24 +233,36 @@ def _secret_roots() -> list[Path]:
     return roots
 
 
+def _home_rel(path: Path) -> tuple[str, ...] | None:
+    home = Path.home().resolve()
+    return _fold(path)[len(_fold(home)):] if _under(path, home) else None
+
+
 def _readable_for_upload(local_path: str) -> str:
     path = Path(os.path.expanduser(local_path)).resolve()
-    if any(_under(path, r) for r in _secret_roots()):
-        raise ToolError(f"refusing to upload {path}: it holds credentials and the VM is untrusted")
+    rel = _home_rel(path)
+    bad = any(_under(path, r) for r in _secret_roots())
+    if rel:
+        bad = bad or rel[0].startswith(".") or rel[0] == "library"  # dotfiles/config dirs and ~/Library hold secrets
+    if bad:
+        raise ToolError(f"refusing to upload {path}: it may hold credentials and the VM is untrusted")
     return str(path)
 
 
 def _writable_from_vm(local_path: str) -> Path:
+    """VM bytes may land in winbench's own folders, or as a NEW file elsewhere; never over an existing file outside
+    ~/winbench, inside any dot-folder (.git hooks, .vscode tasks, .config), in ~/Library or at a credential path."""
     path = Path(os.path.expanduser(local_path)).resolve()
-    home = Path.home().resolve()
-    bad = any(_under(path, r) for r in _secret_roots()) or ".git" in path.parts
-    if _under(path, home):
-        rel = path.relative_to(home).parts
-        bad = bad or (rel and rel[0].startswith(".")) or rel[:2] == ("Library", "LaunchAgents")
+    if _under(path, DUMPS_DIR.parent.resolve()):
+        return path
+    rel = _home_rel(path)
+    bad = any(_under(path, r) for r in _secret_roots()) or any(x.startswith(".") for x in _fold(path))
+    bad = bad or (rel is not None and rel[:1] == ("library",))
     if bad:
         raise ToolError(f"refusing to write VM data to {path}: pick a path under {DUMPS_DIR.parent} or a project folder")
+    if path.exists():
+        raise ToolError(f"refusing to overwrite {path} with VM data: delete it first or save under {DUMPS_DIR.parent}")
     return path
-
 
 
 def _stamp() -> str:
