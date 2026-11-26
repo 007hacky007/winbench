@@ -1,0 +1,25 @@
+# winbench configuration. Copy to winbench.conf (next to this file) and fill in your values.
+# winbench.conf is git-ignored. Plain KEY=value lines: the shell scripts source it, the MCP server parses it.
+# Another location: set WINBENCH_CONFIG=/path/to/file. Environment variables override values from the file.
+
+# ssh destination of the Proxmox VE host that runs the Windows VM. The install scripts log in here with your
+# normal (unrestricted) root key; the MCP server itself only ever uses the restricted gate key below.
+WINBENCH_PVE_HOST=root@pve.example.lan
+
+# Proxmox id of the Windows 11 VM.
+WINBENCH_VMID=100
+
+# IPv4 address of the VM on the host's bridge, the network it sits on, and the bridge itself.
+# The agent's Windows firewall rule and the host fence (install-host.sh --fence) are built from these.
+WINBENCH_VM_IP=10.0.0.20
+WINBENCH_VM_NET=10.0.0.0/24
+WINBENCH_VM_BRIDGE=vmbr1
+
+# Local ssh key that may only run the host gate and forward one port to the agent (created by install-mac.sh).
+WINBENCH_GATE_KEY=~/.ssh/winbench_gate
+
+# Where install-host.sh puts the gate on the host (the key's forced command).
+WINBENCH_GATE_BIN=/usr/local/sbin/winbench-gate
+
+# Local end of the ssh tunnel to the agent (the agent itself listens on port 8765 inside the VM).
+WINBENCH_TUNNEL_PORT=18765

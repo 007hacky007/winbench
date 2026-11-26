@@ -1,0 +1,27 @@
+#!/usr/sbin/nft -f
+# winbench: keep the bench VM (VM @VMID@, bridge port @TAP@) away from the other guests.
+# Rendered from host/winbench-fence.nft.in by scripts/install-host.sh --fence into /etc/nftables.d/winbench-fence.nft
+# (loaded by /etc/nftables.conf's include).
+#
+# Filtering is by BRIDGE PORT, not by address: the model is admin inside the VM and could change its IP,
+# add IPv6 addresses or claim another guest's address. Frames entering @BRIDGE@ from @TAP@ may only go to the
+# bridge itself (the host: the gateway and the ssh tunnel endpoint); forwarding to any other bridge port
+# (other VMs and containers) is dropped in both directions, for every protocol including IPv6 and ARP.
+# Internet traffic is routed via the host and unaffected. Keep host services closed to the VM with the host's own
+# firewall.
+table bridge winbench {
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        iifname "@TAP@" counter drop comment "winbench fence: VM @VMID@ -> other guests"
+        oifname "@TAP@" counter drop comment "winbench fence: other guests -> VM @VMID@"
+    }
+}
+
+# Belt and braces for the routed path (hairpin through the host): still match the address here.
+table inet winbench {
+    chain forward {
+        type filter hook forward priority -10; policy accept;
+        ct state established,related accept
+        ip saddr @VM_IP@ ip daddr @VM_NET@ counter drop comment "winbench fence (routed)"
+    }
+}

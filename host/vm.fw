@@ -1,0 +1,5 @@
+[OPTIONS]
+# Per-VM firewall intentionally OFF: with pve-firewall's extra bridge hop the host's nft masquerade
+# may never bind (conntrack keeps the VM's reply tuple) and the VM loses internet access.
+# The fence lives in /etc/nftables.d/winbench-fence.nft instead (see scripts/install-host.sh --fence).
+enable: 0

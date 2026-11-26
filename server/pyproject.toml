@@ -1,0 +1,16 @@
+[project]
+name = "winbench"
+version = "0.1.0"
+description = "MCP server giving pi and Claude Code control of the a Windows test VM on Proxmox VE"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2,<3"]
+
+[project.scripts]
+winbench = "winbench.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["winbench"]
