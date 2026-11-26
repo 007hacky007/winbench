@@ -209,12 +209,55 @@ def _add_note(result, note: str):
     return result
 
 
+# The VM runs untrusted programs whose UI text reaches the model, so a file path the model passes may come from
+# a prompt injection. Never send secrets into the VM, and never let VM bytes land on shell startup files, keys,
+# git hooks or launch agents on the Mac.
+_SECRET_PATHS = (
+    "~/.ssh", "~/.gnupg", "~/.aws", "~/.kube", "~/.docker", "~/.netrc", "~/.config/winbench", "~/.config/gh",
+    "~/.claude", "~/Library/Keychains", "~/Library/Cookies",
+)
+
+
+def _under(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _secret_roots() -> list[Path]:
+    roots = [Path(os.path.expanduser(p)).resolve() for p in _SECRET_PATHS]
+    roots += [Path(config.GATE_KEY).expanduser().resolve(), config.TOKEN_PATH.resolve()]
+    return roots
+
+
+def _readable_for_upload(local_path: str) -> str:
+    path = Path(os.path.expanduser(local_path)).resolve()
+    if any(_under(path, r) for r in _secret_roots()):
+        raise ToolError(f"refusing to upload {path}: it holds credentials and the VM is untrusted")
+    return str(path)
+
+
+def _writable_from_vm(local_path: str) -> Path:
+    path = Path(os.path.expanduser(local_path)).resolve()
+    home = Path.home().resolve()
+    bad = any(_under(path, r) for r in _secret_roots()) or ".git" in path.parts
+    if _under(path, home):
+        rel = path.relative_to(home).parts
+        bad = bad or (rel and rel[0].startswith(".")) or rel[:2] == ("Library", "LaunchAgents")
+    if bad:
+        raise ToolError(f"refusing to write VM data to {path}: pick a path under {DUMPS_DIR.parent} or a project folder")
+    return path
+
+
+
 def _stamp() -> str:
     return datetime.now().strftime("%Y%m%d-%H%M%S")
 
 
 def _save_png(data: bytes, save_as: str | None, prefix: str = "shot") -> Path:
-    path = Path(save_as).expanduser() if save_as else SHOTS_DIR / f"{prefix}-{_stamp()}.png"
+    path = _writable_from_vm(save_as) if save_as else SHOTS_DIR / f"{prefix}-{_stamp()}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path
@@ -490,7 +533,7 @@ def type_text(text: str, mode: str = "auto", delay_ms: int = 50) -> str:
 def upload(local_path: str, remote_path: str | None = None) -> str:
     """Copy a file from the Mac into the VM (streamed, SHA-256 verified). remote_path defaults to C:\\bench\\<name>.
     Kill the running program first if you are replacing its exe."""
-    local = os.path.expanduser(local_path)
+    local = _readable_for_upload(local_path)
     remote = remote_path or ("C:\\bench\\" + os.path.basename(local))
     r = get_client().put_file(local, remote)
     return f"uploaded {local} -> {r['path']} ({r['size']} bytes, sha256 {r['sha256'][:16]}...)"
@@ -500,7 +543,10 @@ def upload(local_path: str, remote_path: str | None = None) -> str:
 @agent_tool
 def download(remote_path: str, local_path: str | None = None) -> str:
     """Copy a file from the VM to the Mac (default ~/winbench/dumps/<name>). Use for crash dumps and logs."""
-    local = os.path.expanduser(local_path) if local_path else str(DUMPS_DIR / os.path.basename(remote_path.replace("\\", "/")))
+    name = os.path.basename(remote_path.replace("\\", "/"))
+    if not local_path and name in ("", ".", ".."):
+        raise ToolError(f"cannot derive a file name from {remote_path!r}: pass local_path")
+    local = str(_writable_from_vm(local_path or str(DUMPS_DIR / name)))
     r = get_client().get_file(remote_path, local)
     return f"downloaded {remote_path} -> {r['local_path']} ({r['size']} bytes)"
 

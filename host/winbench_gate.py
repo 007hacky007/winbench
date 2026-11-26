@@ -83,6 +83,9 @@ USAGE = (
 )
 
 
+PROTECTED_SNAPSHOTS = {"clean", "pre-winbench"}
+
+
 def parse_command(s: str) -> tuple[str, list[str]]:
     try:
         parts = shlex.split(s or "")
@@ -98,6 +101,8 @@ def parse_command(s: str) -> tuple[str, list[str]]:
         raise ValueError(f"wrong number of arguments for {op}")
     if op in ("snapshot", "rollback", "delsnapshot") and not SNAP_RE.match(args[0]):
         raise ValueError("snapshot name must match [A-Za-z0-9_-]{1,40}")
+    if op == "delsnapshot" and args[0] in PROTECTED_SNAPSHOTS:
+        raise ValueError(f"snapshot {args[0]!r} is protected and cannot be deleted through the gate")
     if op == "sendkey":
         for k in args:
             if not KEY_RE.match(k):

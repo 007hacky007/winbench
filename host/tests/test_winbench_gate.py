@@ -122,3 +122,10 @@ def test_bad_conf_is_refused(tmp_path, body):
     p.write_text(body)
     with pytest.raises(ValueError):
         g.load_conf(str(p))
+
+
+@pytest.mark.parametrize("name", ["clean", "pre-winbench"])
+def test_delsnapshot_protected(name):
+    with pytest.raises(ValueError):
+        g.parse_command(f"delsnapshot {name}")
+    assert g.parse_command("delsnapshot mytest") == ("delsnapshot", ["mytest"])
